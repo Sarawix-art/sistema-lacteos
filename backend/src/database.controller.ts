@@ -1,5 +1,10 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
 
 @ApiTags('api')
@@ -8,6 +13,15 @@ export class DatabaseController {
   constructor(private readonly dataSource: DataSource) {}
 
   @Get('health/db')
+  @ApiOperation({
+    summary: 'Comprobar la conexión con PostgreSQL',
+    description:
+      'Ejecuta una consulta contra la base de datos y devuelve el nombre de la base y la hora del servidor.',
+  })
+  @ApiOkResponse({ description: 'Conexión con PostgreSQL correcta' })
+  @ApiServiceUnavailableResponse({
+    description: 'No se pudo consultar la base de datos',
+  })
   async checkDatabase() {
     try {
       const result = await this.dataSource.query(`

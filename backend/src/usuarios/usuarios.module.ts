@@ -6,15 +6,24 @@ import { ConfigService } from '@nestjs/config';
 import { UsuariosController } from './usuarios.controller.js';
 import { UsuariosService } from './usuarios.service.js';
 import { PasswordRecoveryService } from './password-recovery.service.js';
+import { PasswordService } from './password.service.js';
+import { CaptchaService } from './captcha.service.js';
 import { Usuario } from './entities/usuario.entity.js';
 import { RecuperacionPassword } from './entities/recuperacion-password.entity.js';
+import { LogAcceso } from '../logs/entities/log-acceso.entity.js';
+import { Cliente } from '../clientes/entities/cliente.entity.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { MailModule } from '../mail/mail.module.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Usuario, RecuperacionPassword]),
+    TypeOrmModule.forFeature([
+      Usuario,
+      RecuperacionPassword,
+      LogAcceso,
+      Cliente,
+    ]),
 
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -42,10 +51,19 @@ import { MailModule } from '../mail/mail.module.js';
   providers: [
     UsuariosService,
     PasswordRecoveryService,
+    PasswordService,
+    CaptchaService,
     JwtAuthGuard,
     RolesGuard,
   ],
 
-  exports: [UsuariosService, JwtAuthGuard, RolesGuard, JwtModule],
+  exports: [
+    UsuariosService,
+    PasswordService,
+    CaptchaService,
+    JwtAuthGuard,
+    RolesGuard,
+    JwtModule,
+  ],
 })
 export class UsuariosModule {}

@@ -11,6 +11,8 @@ import { DetallePedido } from './entities/detalle-pedido.entity.js';
 import { Inventario } from '../inventario/entities/inventario.entity.js';
 import { Presentacion } from '../presentaciones/entities/presentacion.entity.js';
 import { Cliente } from '../clientes/entities/cliente.entity.js';
+import { Factura } from '../facturas/entities/factura.entity.js';
+import { Pago } from '../pagos/entities/pago.entity.js';
 
 import { UsuariosModule } from '../usuarios/usuarios.module.js';
 
@@ -22,6 +24,8 @@ import { UsuariosModule } from '../usuarios/usuarios.module.js';
       Inventario,
       Presentacion,
       Cliente,
+      Factura,
+      Pago,
     ]),
     UsuariosModule,
   ],

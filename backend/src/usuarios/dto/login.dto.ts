@@ -10,10 +10,26 @@ export class LoginDto {
   correo!: string;
 
   @ApiProperty({
-    example: 'MiClave123',
+    example: 'MiClave123!',
     description: 'Contraseña de la cuenta',
   })
   @IsString({ message: 'La contraseña es obligatoria' })
   @MinLength(1, { message: 'La contraseña es obligatoria' })
   password!: string;
+
+  @ApiProperty({
+    example: '9f8c2b5a1d4e...',
+    description: 'Identificador del CAPTCHA obtenido en GET /usuarios/captcha',
+  })
+  @IsString({ message: 'El CAPTCHA es obligatorio' })
+  @MinLength(1, { message: 'El CAPTCHA es obligatorio' })
+  captcha_id!: string;
+
+  @ApiProperty({
+    example: '12',
+    description: 'Resultado de la operación mostrada en el CAPTCHA',
+  })
+  @IsString({ message: 'La respuesta del CAPTCHA es obligatoria' })
+  @MinLength(1, { message: 'La respuesta del CAPTCHA es obligatoria' })
+  captcha_respuesta!: string;
 }

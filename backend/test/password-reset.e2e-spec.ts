@@ -17,8 +17,40 @@ describe('Recuperación de contraseña (e2e)', () => {
   let idUsuario: number;
 
   const correo = `reset.e2e.${Date.now()}@example.com`;
-  const passwordOriginal = 'ClaveOriginal123';
-  const passwordNueva = 'ClaveNueva456';
+  const passwordOriginal = 'ClaveOriginal123!';
+  const passwordNueva = 'ClaveNueva456!';
+
+  async function obtenerCaptcha() {
+    const respuesta = await request(app.getHttpServer())
+      .get('/usuarios/captcha')
+      .expect(200);
+    const base64 = String(respuesta.body.imagen).split(',')[1];
+    const svg = Buffer.from(base64, 'base64').toString('utf8');
+    const coincidencia = svg.match(/<text[^>]*>([^<]+)<\/text>/);
+    const expresion = coincidencia?.[1] ?? '';
+    const partes = expresion.match(/^(\d+)\s*([+-])\s*(\d+)/);
+
+    if (!partes) {
+      throw new Error('No se pudo interpretar el CAPTCHA de prueba');
+    }
+
+    const respuestaCaptcha =
+      partes[2] === '+'
+        ? Number(partes[1]) + Number(partes[3])
+        : Number(partes[1]) - Number(partes[3]);
+
+    return {
+      captcha_id: respuesta.body.captcha_id as string,
+      captcha_respuesta: String(respuestaCaptcha),
+    };
+  }
+
+  async function loginConCaptcha(correoLogin: string, password: string) {
+    const captcha = await obtenerCaptcha();
+    return request(app.getHttpServer())
+      .post('/usuarios/login')
+      .send({ correo: correoLogin, password, ...captcha });
+  }
 
   const correosEnviados: { correo: string; resetUrl: string }[] = [];
 
@@ -151,19 +183,13 @@ describe('Recuperación de contraseña (e2e)', () => {
       'Contraseña restablecida correctamente',
     );
 
-    await request(app.getHttpServer())
-      .post('/usuarios/login')
-      .send({ correo, password: passwordNueva })
-      .expect(200)
-      .expect((res) => {
-        expect(res.body.access_token).toBeTruthy();
-        expect(res.body.usuario.rol).toBe('CLIENTE');
-      });
+    const loginNuevo = await loginConCaptcha(correo, passwordNueva);
+    expect(loginNuevo.status).toBe(200);
+    expect(loginNuevo.body.access_token).toBeTruthy();
+    expect(loginNuevo.body.usuario.rol).toBe('CLIENTE');
 
-    await request(app.getHttpServer())
-      .post('/usuarios/login')
-      .send({ correo, password: passwordOriginal })
-      .expect(401);
+    const loginAnterior = await loginConCaptcha(correo, passwordOriginal);
+    expect(loginAnterior.status).toBe(401);
   });
 
   it('no permite reutilizar el token', async () => {
@@ -173,7 +199,7 @@ describe('Recuperación de contraseña (e2e)', () => {
 
     const respuesta = await request(app.getHttpServer())
       .post('/usuarios/restablecer-password')
-      .send({ token, password: 'OtraClave789' })
+      .send({ token, password: 'OtraClave789!' })
       .expect(400);
 
     expect(respuesta.body.message).toBe(
@@ -185,6 +211,13 @@ describe('Recuperación de contraseña (e2e)', () => {
     await request(app.getHttpServer())
       .post('/usuarios/restablecer-password')
       .send({ token: 'a'.repeat(43), password: 'corta' })
+      .expect(400);
+  });
+
+  it('rechaza contraseñas débiles sin carácter especial', async () => {
+    await request(app.getHttpServer())
+      .post('/usuarios/restablecer-password')
+      .send({ token: 'a'.repeat(43), password: 'SinEspecial123' })
       .expect(400);
   });
 });

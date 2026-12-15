@@ -4,6 +4,7 @@ import type { DataSource, Repository } from 'typeorm';
 
 import { MailService } from '../mail/mail.service.js';
 import { PasswordRecoveryService } from './password-recovery.service.js';
+import { PasswordService } from './password.service.js';
 import { RecuperacionPassword } from './entities/recuperacion-password.entity.js';
 import { Usuario } from './entities/usuario.entity.js';
 
@@ -74,6 +75,7 @@ describe('PasswordRecoveryService', () => {
       dataSource as unknown as DataSource,
       mailService as unknown as MailService,
       configService as unknown as ConfigService,
+      new PasswordService(),
     );
   });
 
@@ -175,7 +177,7 @@ describe('PasswordRecoveryService', () => {
       manager.findOne.mockResolvedValue(null);
 
       await expect(
-        service.restablecerPassword('token-invalido', 'NuevaClave123'),
+        service.restablecerPassword('token-invalido', 'NuevaClave123!'),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -187,7 +189,7 @@ describe('PasswordRecoveryService', () => {
       });
 
       await expect(
-        service.restablecerPassword('token-usado', 'NuevaClave123'),
+        service.restablecerPassword('token-usado', 'NuevaClave123!'),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -199,7 +201,7 @@ describe('PasswordRecoveryService', () => {
       });
 
       await expect(
-        service.restablecerPassword('token-vencido', 'NuevaClave123'),
+        service.restablecerPassword('token-vencido', 'NuevaClave123!'),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -217,7 +219,7 @@ describe('PasswordRecoveryService', () => {
 
       const resultado = await service.restablecerPassword(
         'token-valido',
-        'NuevaClave123',
+        'NuevaClave123!',
       );
 
       expect(resultado.mensaje).toBe('Contraseña restablecida correctamente');

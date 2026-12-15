@@ -2,10 +2,10 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'node:crypto';
-import * as bcrypt from 'bcrypt';
 import { DataSource, MoreThan, Repository } from 'typeorm';
 
 import { MailService } from '../mail/mail.service.js';
+import { PasswordService } from './password.service.js';
 import { RecuperacionPassword } from './entities/recuperacion-password.entity.js';
 import { Usuario } from './entities/usuario.entity.js';
 
@@ -35,6 +35,8 @@ export class PasswordRecoveryService {
     private readonly mailService: MailService,
 
     private readonly configService: ConfigService,
+
+    private readonly passwordService: PasswordService,
   ) {}
 
   async solicitarRecuperacion(correo: string): Promise<{ mensaje: string }> {
@@ -127,14 +129,10 @@ export class PasswordRecoveryService {
     token: string,
     password: string,
   ): Promise<{ mensaje: string }> {
-    if (Buffer.byteLength(password, 'utf8') > 72) {
-      throw new BadRequestException(
-        'La contraseña no puede superar los 72 bytes',
-      );
-    }
-
     const tokenHash = this.hashearToken(token.trim());
-    const passwordHash = await bcrypt.hash(password, 10);
+    // Valida fortaleza y aplica bcrypt costo 12 (mismo mecanismo que registro
+    // y cambio de contraseña autenticado).
+    const passwordHash = await this.passwordService.hash(password);
 
     return this.dataSource.transaction(async (manager) => {
       const registro = await manager.findOne(RecuperacionPassword, {

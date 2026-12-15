@@ -12,8 +12,9 @@ export class RestablecerPasswordDto {
   token!: string;
 
   @ApiProperty({
-    description: 'Nueva contraseña (mínimo 8 caracteres)',
-    example: 'NuevaClave123',
+    description:
+      'Nueva contraseña (mínimo 8 caracteres, mayúscula, minúscula, número y carácter especial)',
+    example: 'NuevaClave123!',
     minLength: 8,
     maxLength: 72,
   })

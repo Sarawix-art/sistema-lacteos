@@ -1,0 +1,76 @@
+name: sistema-lacteos
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: lacteos_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-sistema_lacteos}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en el archivo .env de la raíz}
+    ports:
+      # Solo para inspección local. El backend usa la red interna en el puerto 5432.
+      - "5433:5432"
+    volumes:
+      - lacteos_data:/var/lib/postgresql/data
+      # Se ejecuta solo cuando el volumen está vacío (primer arranque).
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - lacteos_net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: lacteos_backend
+    restart: unless-stopped
+    # Toma JWT_SECRET y la configuración SMTP de backend/.env.
+    # Los valores de environment tienen prioridad sobre env_file.
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_DATABASE: ${DB_DATABASE:-sistema_lacteos}
+      DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en el archivo .env de la raíz}
+      PASSWORD_RESET_URL: ${PASSWORD_RESET_URL:-http://localhost/restablecer-password}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "3000"
+    networks:
+      - lacteos_net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: lacteos_frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - lacteos_net
+
+volumes:
+  lacteos_data:
+    name: lacteos_data
+
+networks:
+  lacteos_net:
+    name: lacteos_net
+    driver: bridge

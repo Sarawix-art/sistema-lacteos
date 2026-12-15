@@ -11,7 +11,18 @@ import {
   UseGuards,
 } from '@nestjs/common';
 
-import { ApiTags } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiBody,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 
 import { PresentacionesService } from './presentaciones.service.js';
 
@@ -28,12 +39,18 @@ export class PresentacionesController {
 
   // LISTAR PRESENTACIONES
   @Get()
+  @ApiOperation({ summary: 'Listar las presentaciones activas' })
+  @ApiOkResponse({ description: 'Listado de presentaciones' })
   listar() {
     return this.presentacionesService.listar();
   }
 
   // BUSCAR PRESENTACION
   @Get(':id')
+  @ApiOperation({ summary: 'Consultar una presentación por ID' })
+  @ApiParam({ name: 'id', description: 'ID de la presentación' })
+  @ApiOkResponse({ description: 'Presentación encontrada' })
+  @ApiNotFoundResponse({ description: 'Presentación no encontrada' })
   buscarPorId(
     @Param('id', ParseIntPipe) id: number,
   ) {
@@ -44,6 +61,31 @@ export class PresentacionesController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMINISTRADOR')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Registrar una presentación (ADMINISTRADOR)' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: [
+        'id_producto',
+        'nombre_presentacion',
+        'contenido',
+        'unidad_medida',
+        'precio_venta',
+      ],
+      properties: {
+        id_producto: { type: 'integer', example: 1 },
+        nombre_presentacion: { type: 'string', example: 'Bolsa 1 L' },
+        contenido: { type: 'number', example: 1 },
+        unidad_medida: { type: 'string', example: 'L' },
+        precio_venta: { type: 'number', example: 7.5 },
+      },
+    },
+  })
+  @ApiOkResponse({ description: 'Presentación creada' })
+  @ApiBadRequestResponse({ description: 'Datos inválidos' })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido' })
+  @ApiForbiddenResponse({ description: 'El usuario no es ADMINISTRADOR' })
   crear(
     @Body()
     datos: {
@@ -61,6 +103,25 @@ export class PresentacionesController {
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMINISTRADOR')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Actualizar una presentación (ADMINISTRADOR)' })
+  @ApiParam({ name: 'id', description: 'ID de la presentación' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        id_producto: { type: 'integer', example: 1 },
+        nombre_presentacion: { type: 'string', example: 'Bolsa 1 L' },
+        contenido: { type: 'number', example: 1 },
+        unidad_medida: { type: 'string', example: 'L' },
+        precio_venta: { type: 'number', example: 8 },
+      },
+    },
+  })
+  @ApiOkResponse({ description: 'Presentación actualizada' })
+  @ApiNotFoundResponse({ description: 'Presentación no encontrada' })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido' })
+  @ApiForbiddenResponse({ description: 'El usuario no es ADMINISTRADOR' })
   actualizar(
     @Param('id', ParseIntPipe) id: number,
     @Body()
@@ -79,6 +140,13 @@ export class PresentacionesController {
   @Patch(':id/desactivar')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMINISTRADOR')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Desactivar una presentación (ADMINISTRADOR)' })
+  @ApiParam({ name: 'id', description: 'ID de la presentación' })
+  @ApiOkResponse({ description: 'Presentación desactivada' })
+  @ApiNotFoundResponse({ description: 'Presentación no encontrada' })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido' })
+  @ApiForbiddenResponse({ description: 'El usuario no es ADMINISTRADOR' })
   desactivar(
     @Param('id', ParseIntPipe) id: number,
   ) {

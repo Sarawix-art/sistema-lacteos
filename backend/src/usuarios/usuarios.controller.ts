@@ -3,6 +3,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   HttpCode,
   HttpStatus,
   Req,
@@ -14,19 +15,25 @@ import {
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 
 import { UsuariosService } from './usuarios.service.js';
 import { PasswordRecoveryService } from './password-recovery.service.js';
+import { CaptchaService } from './captcha.service.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { Roles } from './decorators/roles.decorator.js';
 import { LoginDto } from './dto/login.dto.js';
+import { RegistroDto } from './dto/registro.dto.js';
+import { CambiarPasswordDto } from './dto/cambiar-password.dto.js';
 import { RecuperarPasswordDto } from './dto/recuperar-password.dto.js';
 import { RestablecerPasswordDto } from './dto/restablecer-password.dto.js';
 
@@ -35,18 +42,93 @@ const VALIDACION_LOCAL = new ValidationPipe({
   transform: true,
 });
 
+function obtenerContexto(request: any) {
+  return {
+    ip: request?.ip ?? request?.socket?.remoteAddress ?? null,
+    browser: request?.headers?.['user-agent'] ?? null,
+  };
+}
+
 @ApiTags('usuarios')
 @Controller('usuarios')
 export class UsuariosController {
   constructor(
     private readonly usuariosService: UsuariosService,
     private readonly passwordRecoveryService: PasswordRecoveryService,
+    private readonly captchaService: CaptchaService,
   ) {}
+
+  // OBTENER CAPTCHA (público)
+  @Get('captcha')
+  @ApiOperation({
+    summary: 'Obtener un CAPTCHA aritmético',
+    description:
+      'Genera un desafío de un solo uso que debe resolverse en el login y en el registro. La respuesta se valida en el backend.',
+  })
+  @ApiOkResponse({
+    description: 'Desafío CAPTCHA generado',
+    schema: {
+      example: {
+        captcha_id: '9f8c2b5a1d4e...',
+        imagen: 'data:image/svg+xml;base64,PHN2Zy...',
+        expira_en_segundos: 300,
+      },
+    },
+  })
+  obtenerCaptcha() {
+    return this.captchaService.generar();
+  }
+
+  // REGISTRO PÚBLICO DE CLIENTES
+  @Post('registro')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Registrar una cuenta pública de cliente',
+    description:
+      'Crea de forma transaccional el usuario y su cliente relacionado con rol CLIENTE. Valida CAPTCHA, fortaleza de contraseña y duplicados.',
+  })
+  @ApiCreatedResponse({
+    description: 'Cuenta de cliente creada correctamente',
+    schema: {
+      example: {
+        mensaje: 'Cuenta de cliente registrada correctamente',
+        usuario: {
+          id_usuario: 9,
+          nombre: 'María',
+          apellido: 'Quispe',
+          correo: 'maria.quispe@example.com',
+          rol: 'CLIENTE',
+        },
+        cliente: {
+          id_cliente: 7,
+          nombre: 'María',
+          apellido: 'Quispe',
+          ci: '9876543',
+          telefono: '71234567',
+          direccion: 'Av. América #123',
+        },
+      },
+    },
+  })
+  @ApiBadRequestResponse({
+    description: 'Datos inválidos, CAPTCHA incorrecto o contraseña débil',
+  })
+  @ApiConflictResponse({
+    description: 'Correo electrónico o CI ya registrados',
+  })
+  @UsePipes(VALIDACION_LOCAL)
+  registrar(@Body() datos: RegistroDto) {
+    return this.usuariosService.registrarCliente(datos);
+  }
 
   // INICIAR SESIÓN
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Iniciar sesión' })
+  @ApiOperation({
+    summary: 'Iniciar sesión',
+    description:
+      'Valida el CAPTCHA en el backend, aplica bloqueo temporal tras 3 intentos fallidos y registra el ingreso en log_acceso.',
+  })
   @ApiOkResponse({
     description: 'Sesión iniciada correctamente',
     schema: {
@@ -64,14 +146,50 @@ export class UsuariosController {
     },
   })
   @ApiUnauthorizedResponse({
-    description: 'Correo o contraseña incorrectos',
+    description: 'Correo o contraseña incorrectos o cuenta desactivada',
   })
   @ApiBadRequestResponse({
-    description: 'Datos de inicio de sesión inválidos',
+    description: 'Datos de inicio de sesión inválidos o CAPTCHA incorrecto',
+  })
+  @ApiTooManyRequestsResponse({
+    description: 'Cuenta bloqueada temporalmente tras 3 intentos fallidos',
   })
   @UsePipes(VALIDACION_LOCAL)
-  iniciarSesion(@Body() datos: LoginDto) {
-    return this.usuariosService.iniciarSesion(datos.correo, datos.password);
+  iniciarSesion(
+    @Body() datos: LoginDto,
+    @Req() request: any,
+  ) {
+    return this.usuariosService.iniciarSesion(
+      datos.correo,
+      datos.password,
+      {
+        captcha_id: datos.captcha_id,
+        captcha_respuesta: datos.captcha_respuesta,
+      },
+      obtenerContexto(request),
+    );
+  }
+
+  // CERRAR SESIÓN
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Cerrar sesión y registrar la salida',
+  })
+  @ApiOkResponse({
+    description: 'Sesión cerrada y evento SALIDA registrado',
+    schema: {
+      example: { mensaje: 'Sesión cerrada correctamente' },
+    },
+  })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido' })
+  @UseGuards(JwtAuthGuard)
+  cerrarSesion(@Req() request: any) {
+    return this.usuariosService.cerrarSesion(
+      request.user?.sub,
+      obtenerContexto(request),
+    );
   }
 
   // SOLICITAR RECUPERACIÓN DE CONTRASEÑA
@@ -114,13 +232,46 @@ export class UsuariosController {
     },
   })
   @ApiBadRequestResponse({
-    description: 'Token inválido, expirado o datos inválidos',
+    description: 'Token inválido, expirado, contraseña débil o datos inválidos',
   })
   @UsePipes(VALIDACION_LOCAL)
   restablecerPassword(@Body() datos: RestablecerPasswordDto) {
     return this.passwordRecoveryService.restablecerPassword(
       datos.token,
       datos.password,
+    );
+  }
+
+  // CAMBIAR CONTRASEÑA (AUTENTICADO)
+  @Patch('cambiar-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Cambiar la contraseña del usuario autenticado',
+    description:
+      'Solicita la contraseña actual y valida la fortaleza de la nueva contraseña en el backend.',
+  })
+  @ApiOkResponse({
+    description: 'Contraseña actualizada',
+    schema: {
+      example: { mensaje: 'Contraseña actualizada correctamente' },
+    },
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Contraseña actual incorrecta, nueva contraseña débil o igual a la actual',
+  })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido' })
+  @UseGuards(JwtAuthGuard)
+  @UsePipes(VALIDACION_LOCAL)
+  cambiarPassword(
+    @Body() datos: CambiarPasswordDto,
+    @Req() request: any,
+  ) {
+    return this.usuariosService.cambiarPassword(
+      request.user?.sub,
+      datos.password_actual,
+      datos.password_nueva,
     );
   }
 

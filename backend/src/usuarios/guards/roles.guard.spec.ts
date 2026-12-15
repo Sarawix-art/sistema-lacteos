@@ -48,7 +48,7 @@ describe('RolesGuard', () => {
 
     const guard = new RolesGuard(reflector as unknown as Reflector);
 
-    expect(() => guard.canActivate(crearContexto({ rol: 'ADMINISTRADOR' }))).toThrow(
+    expect(() => guard.canActivate(crearContexto({ rol: 'ADMIN' }))).toThrow(
       ForbiddenException,
     );
   });

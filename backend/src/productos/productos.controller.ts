@@ -11,7 +11,18 @@ import {
   UseGuards,
 } from '@nestjs/common';
 
-import { ApiTags } from '@nestjs/swagger';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiBody,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 
 import { ProductosService } from './productos.service.js';
 import { JwtAuthGuard } from '../usuarios/guards/jwt-auth.guard.js';
@@ -27,12 +38,18 @@ export class ProductosController {
 
   // LISTAR PRODUCTOS
   @Get()
+  @ApiOperation({ summary: 'Listar los productos activos' })
+  @ApiOkResponse({ description: 'Listado de productos' })
   listar() {
     return this.productosService.listar();
   }
 
   // BUSCAR PRODUCTO POR ID
   @Get(':id')
+  @ApiOperation({ summary: 'Consultar un producto por ID' })
+  @ApiParam({ name: 'id', description: 'ID del producto' })
+  @ApiOkResponse({ description: 'Producto encontrado' })
+  @ApiNotFoundResponse({ description: 'Producto no encontrado' })
   buscarPorId(
     @Param('id', ParseIntPipe) id: number,
   ) {
@@ -43,6 +60,24 @@ export class ProductosController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMINISTRADOR')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Registrar un producto (ADMINISTRADOR)' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['id_empresa', 'nombre', 'categoria'],
+      properties: {
+        id_empresa: { type: 'integer', example: 1 },
+        nombre: { type: 'string', example: 'Leche entera' },
+        categoria: { type: 'string', example: 'Leche' },
+        descripcion: { type: 'string', nullable: true, example: 'Leche entera de vaca' },
+      },
+    },
+  })
+  @ApiOkResponse({ description: 'Producto creado' })
+  @ApiBadRequestResponse({ description: 'Datos inválidos' })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido' })
+  @ApiForbiddenResponse({ description: 'El usuario no es ADMINISTRADOR' })
   crear(
     @Body()
     datos: {
@@ -59,6 +94,24 @@ export class ProductosController {
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMINISTRADOR')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Actualizar un producto (ADMINISTRADOR)' })
+  @ApiParam({ name: 'id', description: 'ID del producto' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        id_empresa: { type: 'integer', example: 1 },
+        nombre: { type: 'string', example: 'Leche entera' },
+        categoria: { type: 'string', example: 'Leche' },
+        descripcion: { type: 'string', nullable: true },
+      },
+    },
+  })
+  @ApiOkResponse({ description: 'Producto actualizado' })
+  @ApiNotFoundResponse({ description: 'Producto no encontrado' })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido' })
+  @ApiForbiddenResponse({ description: 'El usuario no es ADMINISTRADOR' })
   actualizar(
     @Param('id', ParseIntPipe) id: number,
     @Body()
@@ -76,6 +129,13 @@ export class ProductosController {
   @Patch(':id/desactivar')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMINISTRADOR')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Desactivar un producto (ADMINISTRADOR)' })
+  @ApiParam({ name: 'id', description: 'ID del producto' })
+  @ApiOkResponse({ description: 'Producto desactivado' })
+  @ApiNotFoundResponse({ description: 'Producto no encontrado' })
+  @ApiUnauthorizedResponse({ description: 'Token ausente o inválido' })
+  @ApiForbiddenResponse({ description: 'El usuario no es ADMINISTRADOR' })
   desactivar(
     @Param('id', ParseIntPipe) id: number,
   ) {

@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: sistema-lacteos
+  labels:
+    app.kubernetes.io/name: sistema-lacteos
+    app.kubernetes.io/component: frontend
+spec:
+  # NodePort permite abrir la aplicación desde fuera del clúster en un entorno local.
+  # En un clúster real conviene reemplazarlo por un Ingress con TLS.
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: sistema-lacteos
+    app.kubernetes.io/component: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30080

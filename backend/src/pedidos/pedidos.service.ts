@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  UnauthorizedException,
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
@@ -11,6 +12,8 @@ import { DataSource, Repository, In } from 'typeorm';
 
 import { Pedido } from './entities/pedido.entity.js';
 import { DetallePedido } from './entities/detalle-pedido.entity.js';
+import { Factura } from '../facturas/entities/factura.entity.js';
+import { Pago } from '../pagos/entities/pago.entity.js';
 import { Cliente } from '../clientes/entities/cliente.entity.js';
 import { Presentacion } from '../presentaciones/entities/presentacion.entity.js';
 import { Inventario } from '../inventario/entities/inventario.entity.js';
@@ -72,6 +75,38 @@ export class PedidosService {
       ...pedido,
       detalles,
     };
+  }
+
+  // PEDIDOS DEL CLIENTE AUTENTICADO (solo los propios)
+  async misPedidos(idUsuario: number) {
+    const cliente = await this.obtenerClienteAutenticado(idUsuario);
+
+    const pedidos = await this.pedidoRepository.find({
+      where: { id_cliente: cliente.id_cliente },
+      order: { id_pedido: 'DESC' },
+    });
+
+    return this.construirPedidos(pedidos);
+  }
+
+  // DETALLE DE UN PEDIDO PROPIO
+  async buscarMioPorId(id: number, idUsuario: number) {
+    const cliente = await this.obtenerClienteAutenticado(idUsuario);
+
+    const pedido = await this.pedidoRepository.findOne({
+      where: {
+        id_pedido: id,
+        id_cliente: cliente.id_cliente,
+      },
+    });
+
+    if (!pedido) {
+      throw new NotFoundException('Pedido no encontrado');
+    }
+
+    const [resultado] = await this.construirPedidos([pedido]);
+
+    return resultado;
   }
 
   async crear(datos: {
@@ -280,6 +315,109 @@ export class PedidosService {
       pedido.estado = 'CANCELADO';
 
       return manager.save(Pedido, pedido);
+    });
+  }
+
+  // Resuelve el cliente vinculado al usuario autenticado (JWT).
+  private async obtenerClienteAutenticado(idUsuario: number) {
+    if (!Number.isInteger(idUsuario) || idUsuario <= 0) {
+      throw new UnauthorizedException('Token inválido');
+    }
+
+    const cliente = await this.dataSource.getRepository(Cliente).findOne({
+      where: { id_usuario: idUsuario },
+    });
+
+    if (!cliente) {
+      throw new NotFoundException(
+        'No existe un cliente asociado a este usuario',
+      );
+    }
+
+    return cliente;
+  }
+
+  // Enriquece pedidos con detalles, presentación/producto, factura y pago.
+  private async construirPedidos(pedidos: Pedido[]) {
+    if (pedidos.length === 0) return [];
+
+    const idsPedidos = pedidos.map(pedido => pedido.id_pedido);
+
+    const detalles = await this.detalleRepository.find({
+      where: { id_pedido: In(idsPedidos) },
+    });
+
+    const idsPresentaciones = [
+      ...new Set(detalles.map(detalle => detalle.id_presentacion)),
+    ];
+
+    const presentaciones =
+      idsPresentaciones.length > 0
+        ? await this.dataSource.getRepository(Presentacion).find({
+            where: { id_presentacion: In(idsPresentaciones) },
+            relations: { producto: true },
+          })
+        : [];
+
+    const facturas = await this.dataSource.getRepository(Factura).find({
+      where: { id_pedido: In(idsPedidos) },
+    });
+
+    const pagos = await this.dataSource.getRepository(Pago).find({
+      where: { id_pedido: In(idsPedidos) },
+    });
+
+    const presentacionPorId = new Map(
+      presentaciones.map(presentacion => [
+        presentacion.id_presentacion,
+        presentacion,
+      ]),
+    );
+
+    const facturaPorPedido = new Map(
+      facturas.map(factura => [factura.id_pedido, factura]),
+    );
+
+    const pagoPorPedido = new Map(
+      pagos.map(pago => [pago.id_pedido, pago]),
+    );
+
+    return pedidos.map(pedido => {
+      const factura = facturaPorPedido.get(pedido.id_pedido) ?? null;
+      const pago = pagoPorPedido.get(pedido.id_pedido) ?? null;
+
+      return {
+        ...pedido,
+        total: Number(pedido.total),
+        detalles: detalles
+          .filter(detalle => detalle.id_pedido === pedido.id_pedido)
+          .map(detalle => {
+            const presentacion = presentacionPorId.get(
+              detalle.id_presentacion,
+            );
+            const cantidad = Number(detalle.cantidad);
+            const precioUnitario = Number(detalle.precio_unitario);
+
+            return {
+              ...detalle,
+              cantidad,
+              precio_unitario: precioUnitario,
+              subtotal: Number((cantidad * precioUnitario).toFixed(2)),
+              producto: presentacion?.producto?.nombre ?? 'Producto',
+              presentacion:
+                presentacion?.nombre_presentacion ??
+                `Presentación #${detalle.id_presentacion}`,
+              contenido: presentacion
+                ? Number(presentacion.contenido)
+                : null,
+              unidad: presentacion?.unidad_medida ?? null,
+            };
+          }),
+        factura: factura
+          ? { ...factura, monto_total: Number(factura.monto_total) }
+          : null,
+        pago: pago ? { ...pago, monto: Number(pago.monto) } : null,
+      };
     });
   }
 }
