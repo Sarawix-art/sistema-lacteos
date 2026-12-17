@@ -34,6 +34,9 @@ import { LogsModule } from './logs/logs.module.js';
         username: config.getOrThrow<string>('DB_USERNAME'),
         password: config.getOrThrow<string>('DB_PASSWORD'),
         database: config.getOrThrow<string>('DB_DATABASE'),
+        ssl: config.get<string>('DB_SSL') === 'true'
+        ? { rejectUnauthorized: false }
+        : false,
         autoLoadEntities: true,
         synchronize: false,
       }),
